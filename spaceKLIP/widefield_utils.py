@@ -3899,7 +3899,7 @@ class FITPSF:
         fig, ax = plt.subplots(figsize=(5, 5))
 
         # Pass explicit, fully verified parameters to the renderer
-        ax.imshow(tile, origin='lower', vmin=vmin, vmax=vmax, cmap='viridis')
+        im=ax.imshow(tile, origin='lower', vmin=vmin, vmax=vmax, cmap='viridis')
         ax.axvline(x=fitted_x1_pos, color='r', linestyle='--', label='Fitted Star 1')
         ax.axhline(y=fitted_y1_pos, color='r', linestyle='--')
         if self.bintest:
@@ -3908,6 +3908,8 @@ class FITPSF:
             ax.axvline(x=fitted_x2_pos, color='b', linestyle='--', label='Fitted Star 2')
             ax.axhline(y=fitted_y2_pos, color='b', linestyle='--')
         ax.legend()
+        plt.colorbar(im, ax=ax)
+        plt.tight_layout()
         plt.show()
 
     def _project_A_onto_B(self, Ain, Bin, mask=None, sig=None, return_dot=False):
@@ -3940,7 +3942,6 @@ class FITPSF:
 
         def chisq_1(params):
             shifted_psf = ut.imshift(imaging_psf, [self.oversample * params[0], self.oversample * params[1]], method='fourier', nan_reflected=False, pad_amount=0)
-            # shifted_psf = fourier_imshift(imaging_psf, self.oversample * params[0], self.oversample * params[1], pad=True)
             psfs = frebin(shifted_psf, scale=1 / self.oversample)
             Bin_scaled, Bcoeffs = self._project_A_onto_B(tile, psfs[np.newaxis], mask=mask, sig=weights, return_dot=False)
 
@@ -3954,17 +3955,21 @@ class FITPSF:
         log.debug(f"  Chisq at initial guess: {test_chi:.4e}")
 
         eps_vector_1 = [1e-2, 1e-2]
-        res1 = minimize(chisq_1, guess_1, bounds=bounds_1, method='Powell')
-                         # options={'eps': eps_vector_1, 'maxiter': self.maxiter, 'ftol': self.ftol, 'gtol': self.gtol})
+        res1 = minimize(chisq_1, guess_1, bounds=bounds_1, method='Powell',
+                         options={'eps': eps_vector_1})
         self.success = res1.success
         dx1, dy1 = res1.x
 
         shifted_psf = ut.imshift(imaging_psf, [self.oversample * dx1, self.oversample * dy1], method='fourier', nan_reflected=False, pad_amount=0)
-        # shifted_psf = fourier_imshift(imaging_psf, self.oversample * dx1, self.oversample * dy1, pad=True)
         psfs = frebin(shifted_psf, scale=1 / self.oversample)
         Bin_scaled, Bcoeffs = self._project_A_onto_B(tile, psfs[np.newaxis], mask=mask, sig=weights, return_dot=False)
         p1=Bcoeffs[0]
         self.residuals1 = (tile - Bin_scaled[0])
+        if self.debug:
+            plt.figure()
+            plt.imshow(self.residuals1, origin='lower')
+            plt.colorbar()
+            plt.show()
 
         log.debug(f"  Final res1.x: dx1={dx1:.4f}, dy1={dy1:.4f}. p1: {p1:.2f}")
         log.debug(f"  Chisq at final res1.x: {chisq_1(res1.x):.4e}. Success: {self.success}")
@@ -4079,13 +4084,15 @@ class FITPSF:
         else:
             log.setLevel(logging.INFO)
 
+        tile -= self.background
+        tile[tile<0]=0
+
         if dx2_guess is not None and dy2_guess is not None:
             self.bintest =True
             self._two_source_model(tile, imaging_psf, mask, np.ones(tile.shape), 0, 0, dx2_guess, dy2_guess)
             if self.debug:
                 self._plot_final_fit(tile)
         else:
-            tile -= self.background
             self.bintest = False
             self._one_source_model(tile, imaging_psf, mask, np.ones(tile.shape), 0, 0)
             if self.debug:
