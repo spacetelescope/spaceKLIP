@@ -5115,7 +5115,6 @@ class ImageTools():
                     apername = group[group['fitsfile']==fitsfile]['apername'][0]
                     filt = group[group['fitsfile']==fitsfile]['filter'][0]
                     date = fits.getheader(group[group['fitsfile']==fitsfile]['fitsfile'][0], 0)['DATE-BEG']
-                    # TODO: We should generate the PSF at the coordinates of the star.
                     offsetpsf_func = JWST_PSF(apername,
                                               filt,
                                               date=date,
@@ -5150,18 +5149,19 @@ class ImageTools():
                             # TODO: fix background estimation.
                             struct_element = np.ones((3, 3), dtype=bool)
                             dilated_mask = binary_dilation(sattile.astype(bool), structure=struct_element)
-                            bkg, rms = estimate_bkg_and_rms(tile, mask=dilated_mask)
-                            skies = np.median(bkg)
+                            bkg, rms = estimate_bkg_and_rms(tile, mask=dilated_mask, n=50)
+                            sky = np.median(bkg)
                         else:
-                            skies = 0
+                            sky = 0
+                            bkg = 0
 
-                        log.info(f"--> Estimated median subtracted bkg before extraction: {skies}")
+                        log.info(f"--> Estimated median subtracted bkg before extraction: {sky}")
                         det_method = source['method']
                         roundness = source['roundness']
                         sharpness = source['sharpness']
                         # TODO: Fix PSF fitting for sources close to the border of the data. Fix mcmc fitting
                         fit_psf = FITPSF(max_separation=bin_max_separation, min_separation=bin_min_separation,
-                                         x_limits=x_limits, y_limits=y_limits, background=skies, debug=debug,do_mcmc=False)
+                                         x_limits=x_limits, y_limits=y_limits, background=bkg, debug=debug,do_mcmc=False)
                         if group['closest_neighbor_group_id'][0] != -1:
                             comp_id = group['closest_neighbor_group_id'][0]
                             if len(catalog[(catalog['group_id'] == comp_id)&(catalog['fitsfile'] == fitsfile)]):
