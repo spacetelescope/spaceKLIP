@@ -5175,6 +5175,8 @@ class ImageTools():
                             comp_id = None
                             dx2_guess = None
                             dy2_guess = None
+                        # TODO: We should allow to fit for multiple companions, not just one!
+                        # TODO: Check that the fit is not bias from the presence of bright background.
                         fit_psf.fitpsf(tile.copy(),~sattile.astype(bool).copy(), psfs.copy(), dx2_guess=dx2_guess, dy2_guess=dy2_guess)
                         nsat = np.sum(sattile)
                         success = fit_psf.success
@@ -5202,7 +5204,7 @@ class ImageTools():
                         mag_p1 = -2.5*np.log10(fitted_p1/fzero)  if (fitted_p1 is not None and not np.isnan(fitted_p1)) else None #apmag in Vegamag
                         mag_p2 = -2.5*np.log10(fitted_p2/fzero) if (fitted_p2 is not None and not np.isnan(fitted_p2)) else None #apmag in Vegamag
                         log.info(f"--> Estimated shifts: {shifts1}")
-                        # Need to determine largest potential shift for padding purposes
+                        # Need to determine the largest potential shift for padding purposes
                         max_shift = np.max(np.abs(shifts1))
                         shiftpad = int(np.ceil(max_shift))
                         log.info(f'  --> Estimated padding for shifting: {shiftpad} pixels')
@@ -5226,7 +5228,6 @@ class ImageTools():
                         dq_list.append(pxdqtile.astype(np.uint32))
                         tile_center = (fov_pixels - 1) / 2.0
                         if ~np.all([s is None for s in shifts2]):
-                            # fitted_x2_pos, fitted_y2_pos =tile_center - shifts2[0],  tile_center - shifts2[1]
                             # shifts1 and shifts2 are both relative to the original tile center
                             # After extracting with shifts1, we need to adjust shifts2 relative to the new center
                             adjusted_shifts2 = [shifts2[0] - shifts1[0], shifts2[1] - shifts1[1]]
@@ -5239,11 +5240,14 @@ class ImageTools():
                             datatile[nanmasktile.astype(np.bool)] = np.nan
 
                         if subtract_bkg:
-                            struct_element = np.ones((3, 3), dtype=bool)
-                            dilated_mask = binary_dilation(nanmasktile.astype(bool), structure=struct_element)
-                            bkg, rms = estimate_bkg_and_rms(datatile, mask=dilated_mask)
-                            log.info(f"--> Estimated median subtracted bkg: {np.median(bkg)}")
-                            datatile-=bkg
+                            # TODO: fix background estimation.
+                            # struct_element = np.ones((3, 3), dtype=bool)
+                            # dilated_mask = binary_dilation(nanmasktile.astype(bool), structure=struct_element)
+                            # bkg, rms = estimate_bkg_and_rms(datatile, mask=dilated_mask)
+                            # log.info(f"--> Estimated median subtracted bkg: {np.median(bkg)}")
+                            # datatile-=bkg
+                            datatile-= np.nanmedian(datatile)
+                            datatile[datatile < 0] = 0
 
                         # Write FITS file and update header.
                         head_sci['CRPIX1'] -= (starframex - tile_center)
@@ -5346,15 +5350,6 @@ class ImageTools():
                     comp_y_list = [hdul['COMPCENY'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul.get('COMPCENY') is not None]
                     comp_f_list = [hdul['COMPFLUX'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul.get('COMPFLUX') is not None]
 
-                    # if len(comp_x_list)>1 and len(comp_y_list)>1:
-                    #     good_idx = filter_companion_outliers_by_limits(comp_x_list, comp_y_list, x_limits=x_limits, y_limits=y_limits)
-                    #
-                    #     if len(good_idx) <= 1:
-                    #         is_binary = False
-                    #     else:
-                    #         comp_x_list = [comp_x_list[i] for i in good_idx]
-                    #         comp_y_list = [comp_y_list[i] for i in good_idx]
-                    #         comp_f_list = [comp_f_list[i] for i in good_idx]
                 s_count = np.sum([hdul.get('SUCCESS') for hdul in [sci_hdus_list[i] for i in success_list]])
                 is_success = True if s_count > 0 else False
 
