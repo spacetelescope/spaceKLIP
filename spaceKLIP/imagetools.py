@@ -5070,7 +5070,7 @@ class ImageTools():
                 # Additionally filter by the values (group_id or closest_neighbor_group_id)
                 # Assuming one of these columns contains the values you want to match
                 mask_values = np.isin(catalog['id'], search_values)
-                final_mask = (catalog['group_id'] == catalog[mask & mask_values]['group_id'])
+                final_mask = np.isin(catalog['group_id'], catalog[mask & mask_values]['group_id'])
                 list_of_ids = np.unique(catalog[final_mask]['group_id'])
                 debug = True
             else:
