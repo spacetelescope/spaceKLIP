@@ -1387,7 +1387,9 @@ class ImageTools():
                             for i in range(data.shape[0]):
                             
                                 temp_nonsci = pxmask_nonsci[i].copy()
-                                temp_donotuse = np.isnan(data[i])
+                                temp_donotuse = pxmask_donotuse[i].copy()
+                                temp_donotuse |= np.isnan(data[i])
+                                temp_donotuse &= ~pxmask_nonsci[i]
 
                                 if flag_neighbors:
                                     added_count = 0  # Track flagged neighbors.
@@ -1395,7 +1397,7 @@ class ImageTools():
                                     # Loop through DO_NOT_USE pixels.
                                     ys, xs = np.where(temp_donotuse)
                                     for y, x in zip(ys, xs):
-                                        
+
                                         # Collect diagonal pixels.
                                         diag_vals = []
                                         for dy, dx in [(-1, -1), (-1, 1), (1, -1), (1, 1)]:
@@ -1405,7 +1407,7 @@ class ImageTools():
                                                 val = data[i, ny, nx]
                                                 if not np.isnan(val):# and val > 0:
                                                     diag_vals.append(val)
-                                                                    
+
                                         if len(diag_vals) == 0:
                                             continue  # Skip if no valid diagonal neighbors.
 
@@ -1434,7 +1436,7 @@ class ImageTools():
                                     # Combine original DO_NOT_USE with newly flagged neighbors.
                                     #log.info(f"    Integration {i + 1}: neighbors flagged = {added_count}")
                                     total_added += added_count
-                                pxdq_temp[i] = (np.isnan(data[i]) | temp_donotuse) & (~temp_nonsci)
+                                pxdq_temp[i] |= temp_donotuse
 
                             if dqarr_kwargs.get('flag_neighbors', False):
                                 log.info(f"  --> Total neighbor pixels flagged: {total_added}")
