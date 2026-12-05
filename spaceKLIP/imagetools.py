@@ -1349,13 +1349,14 @@ class ImageTools():
                 else:
                     nanmaskfile = self.database.obs[key]['NANMASKFILE'][j]
                     nanmask = ut.read_msk(nanmaskfile)
+                    
+                # Get NON_SCIENCE mask from original DQ array.
                 pxmask_nonsci = ut.get_dqmask(pxdq, 'NON_SCIENCE', return_bool=True)
 
                 # Make copy of DQ array filled with zeros, i.e. all good pixels or copy original.
                 pxdq_temp = np.zeros_like(pxdq) if set_dq_zero else pxdq.copy()
                 
-                # NON SCIENCE and DO_NOT_USE pixels.
-                pxmask_nonsci = ut.get_dqmask(pxdq, 'NON_SCIENCE', return_bool=True)
+                # DO_NOT_USE pixels.
                 pxmask_donotuse = ut.get_dqmask(pxdq_temp, 'DO_NOT_USE', return_bool=True)
 
                 # Skip file types that are not in the list of types.
