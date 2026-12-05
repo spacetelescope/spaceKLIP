@@ -1368,7 +1368,7 @@ class ImageTools():
                         # If the first methond is not dqarr and you are not using a boolean mask for pxdq_temp,
                         # convert pxdq_temp to a boolean mask or some of the next steps won't work.
                         # This is just a place holder. We need to think about how this mask will look like.
-                        pxdq_temp = (pxdq_temp > 0)
+                        pxdq_temp = pxmask_donotuse.copy()
                         
                     for k in range(len(method_split)):
                         head, tail = os.path.split(fitsfile)
