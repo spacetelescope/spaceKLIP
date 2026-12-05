@@ -1360,6 +1360,7 @@ class ImageTools():
                 pxmask_donotuse = ut.get_dqmask(pxdq_temp, 'DO_NOT_USE', return_bool=True)
 
                 # Skip file types that are not in the list of types.
+                new_dq = pxdq.copy()
                 if self.database.obs[key]['TYPE'][j] in types:
 
                     # Call bad pixel identification routines.
@@ -1454,12 +1455,12 @@ class ImageTools():
                         else:
                             log.info('  --> Unknown method ' + method_split[k] + ': skipped')
 
-                if set_dq_zero:
-                    # The new DQ will just be the pxdq_temp we've been modifying
-                    new_dq = pxdq_temp.astype(np.uint32)
-                else:
-                    # The new DQ will be the original pxdq with added the flagged pixels from the pxdq_temp we've been modifying as do_not_use
-                    new_dq = np.bitwise_or(pxdq.copy(), pxdq_temp).astype(np.uint32)
+                    if set_dq_zero:
+                        # The new DQ will just be the pxdq_temp we've been modifying
+                        new_dq = pxdq_temp.astype(np.uint32)
+                    else:
+                        # The new DQ will be the original pxdq with added the flagged pixels from the pxdq_temp we've been modifying as do_not_use
+                        new_dq = np.bitwise_or(pxdq.copy(), pxdq_temp).astype(np.uint32)
 
                 # Write FITS file and PSF mask.
                 fitsfile = ut.write_obs(fitsfile, output_dir, data, erro, new_dq, head_pri, head_sci, is2d,
