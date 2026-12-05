@@ -1366,7 +1366,7 @@ class ImageTools():
                     # Call bad pixel identification routines.
                     method_split = method.split('+')
                     if method_split[0] != 'dqarr' and not set_dq_zero:
-                        # If the first methond is not dqarr and you are not using a boolean mask for pxdq_temp,
+                        # If the first method is not dqarr and you are not using a boolean mask for pxdq_temp,
                         # convert pxdq_temp to a boolean mask or some of the next steps won't work.
                         # This is just a place holder. We need to think about how this mask will look like.
                         pxdq_temp = pxmask_donotuse.copy()
@@ -1375,7 +1375,12 @@ class ImageTools():
                         head, tail = os.path.split(fitsfile)
                         if method_split[k] == 'dqarr':
                             log.info('  --> Method ' + method_split[k] + ': ' + tail)
-                            
+
+                            flag_neighbors = dqarr_kwargs.get("flag_neighbors", False)
+                            # set_dq_zero disables the neighbor search.
+                            if set_dq_zero:
+                                flag_neighbors = False
+
                             total_added = 0
 
                             # Loop through each integration.
@@ -1384,7 +1389,7 @@ class ImageTools():
                                 temp_nonsci = pxmask_nonsci[i].copy()
                                 temp_donotuse = np.isnan(data[i])
 
-                                if dqarr_kwargs.get('flag_neighbors', False):
+                                if flag_neighbors:
                                     added_count = 0  # Track flagged neighbors.
                                     
                                     # Loop through DO_NOT_USE pixels.
