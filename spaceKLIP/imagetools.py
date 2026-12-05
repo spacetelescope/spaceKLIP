@@ -2569,7 +2569,10 @@ class ImageTools():
         data[ww_not_all_bad] = np.array([np.nanmedian(data, axis=0)] * data.shape[0])[ww_not_all_bad]
         erro[ww_not_all_bad] = np.nan
         erro[ww_not_all_bad] = np.array([np.nanmedian(erro, axis=0)] * erro.shape[0])[ww_not_all_bad]
-        pxdq[ww_not_all_bad] = 0
+        
+        # Only change the DQ flag if the pixel had been successfuly replaced.
+        successful_replacements = ww_not_all_bad & np.isfinite(data) & np.isfinite(erro)
+        pxdq[successful_replacements] = 0
 
         pass
 
@@ -2664,7 +2667,11 @@ class ImageTools():
             erro_arr = erro_arr[:, pad_bottom:top, pad_left:right]
             erro_med = np.nanmedian(erro_arr, axis=0)
             erro[i][ww[i]] = erro_med[ww[i]]
-            pxdq[i][ww[i]] = 0
+
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
+
         log.info('  --> Method localmed: fixing %.0f bad pixel(s) -- %.2f%%' % (np.sum(ww), 100. * np.sum(ww) / np.prod(ww.shape)))
         pass
 
@@ -2718,7 +2725,10 @@ class ImageTools():
         for i in range(ww.shape[0]):
             data[i][ww[i]] = median_filter(data_temp[i], **medfilt_kwargs)[ww[i]]
             erro[i][ww[i]] = median_filter(erro_temp[i], **medfilt_kwargs)[ww[i]]
-            pxdq[i][ww[i]] = 0
+
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
 
         pass
 
@@ -2846,8 +2856,9 @@ class ImageTools():
             data[i][ww[i]] = fixed_img[i][ww[i]]
             erro[i][ww[i]] = fixed_erro[i][ww[i]]
 
-            # Update DQ flag to good
-            pxdq[i][ww[i]] = 0
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
         
         if plot:
             from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -3007,9 +3018,9 @@ class ImageTools():
                             # Replace error pixel
                             erro[i][ri, ci] = err_interp
 
-                            # Set DQ to good
-                            pxdq[i][ri, ci] = 0
-
+                            # Only change the DQ flag if the pixel had been successfuly replaced.
+                            if np.isfinite(data[i][ri, ci]) and np.isfinite(erro[i][ri, ci]):
+                                pxdq[i][ri, ci] = 0
 
         pass
 
