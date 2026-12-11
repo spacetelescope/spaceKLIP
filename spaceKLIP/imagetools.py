@@ -5257,7 +5257,10 @@ class ImageTools():
                             coords = np.argwhere(nanmask == 1)
                             center = coords.mean(axis=0)  # (row, col)
                             coords = np.argwhere(nanmasktile == 1)
-                            rsat = np.max(np.linalg.norm(coords - center, axis=1))
+                            if len(coords) > 0:
+                                rsat = np.max(np.linalg.norm(coords - center, axis=1))
+                            else:
+                                rsat = 0
 
                         if subtract_bkg:
                             # TODO: fix background estimation. Maybe we could use a larget tiles, in particular for the bright stars?
@@ -5411,13 +5414,14 @@ class ImageTools():
                 sci_hdus_list.insert(0,sci_hdr)
                 tile_list=np.array([tile_list[i] for i in success_list])
                 err_list=np.array([err_list[i] for i in success_list])
+                dq_list=np.array([dq_list[i] for i in success_list])
 
                 # TODO: Consider using a more robust method for combining tiles, instead of a simple median.
                 median_tile= np.nanmedian(tile_list, axis=0)
                 nsample = np.nansum(np.logical_not(np.isnan(err_list)), axis=0)
                 erro = np.true_divide(np.sqrt(np.nansum(err_list ** 2, axis=0)), nsample)
                 # TODO: This is a placeholder. You may want to implement a more sophisticated method for combining DQ arrays.
-                pxdq = np.zeros(median_tile.shape, dtype=np.uint32)
+                pxdq = np.bitwise_or.reduce(np.array(dq_list, dtype=np.uint32), axis=0)
 
                 # Save fits file.
                 tile_fitsfile = widefield_utils.write_obs(fitsfile, output_dir+'/combined', median_tile, erro, pxdq, pri_hdus_list, sci_hdus_list, is2d, new_fitsfile=combined_tile_fitsfile)
