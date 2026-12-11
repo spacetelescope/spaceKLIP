@@ -157,10 +157,35 @@ def run_obs(database,
             
             # Initialize pyKLIP dataset.
             pop_pxar_kw(np.append(filepaths, psflib_filepaths))
-            dataset = JWSTData(filepaths, psflib_filepaths, 
+            dataset = JWSTData(filepaths, psflib_filepaths,
                                highpass=kwargs_temp['highpass'],
                                center_include_offset=False,
                                center_keywords=['STARCENX','STARCENY'])
+            from pipeline_NIRCAM_widefield import mask_core
+            import matplotlib.pyplot as plt
+            from spaceKLIP import utils as ut
+            center = [37, 37]
+            psf_names = database.obs[key]['FITSFILE'].tolist()
+            psf_list = []
+            for fitsfile in psf_names:
+                data, erro, pxdq, head_pri, head_sci, is2d, align_shift, center_shift, align_mask, center_mask, maskoffs = ut.read_obs(
+                    fitsfile)
+                data[np.isnan(data)] = 0
+                if data.ndim == 3:
+                    data = data[0]
+                data = mask_core(data, radius_core=5, showplots=False)
+
+                psf_list.append(data)
+                plt.figure()
+                plt.imshow(data, origin='lower', cmap='viridis')
+                plt.colorbar()
+                plt.show()
+                pass
+            psf_list = np.array(psf_list)
+            from pyklip.instruments.Instrument import GenericData
+            dataset = GenericData(psf_list[:1], [center], filenames=psf_names[:1])
+            dataset.psflib = rdi.PSFLibrary(np.array(psf_list), center, psf_names, compute_correlation=True)
+            dataset.psflib.prepare_library(dataset)
             if kwargs['IWA'] != 'auto':
                 dataset.IWA = kwargs['IWA']
             kwargs_temp['dataset'] = dataset
@@ -197,7 +222,8 @@ def run_obs(database,
                     head_sci = fits.getheader(database.obs[key]['FITSFILE'][ww_sci[0]], 'SCI')
                     head_sci['NAXIS'] = 2
                     hdul = fits.open(datapath)
-                    
+                    # hdul[0].header['STARCENX'] = dataset.output_centers[0][0] +1
+                    # hdul[0].header['STARCENY'] = dataset.output_centers[0][1] +1
                     # Adding comments to a handful of the FITS header keywords populated by pyKLIP.
                     hdul[0].header.comments['PSFCENTX'] = 'Star center along the X axis, 0-indexed'
                     hdul[0].header.comments['PSFCENTY'] = 'Star center along the Y axis, 0-indexed'
