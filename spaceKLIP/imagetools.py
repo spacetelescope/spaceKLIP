@@ -66,9 +66,7 @@ from spaceKLIP import mcmc_tools,database
 from spaceKLIP.target_acq_tools import ta_analysis
 from spaceKLIP.starphot import get_stellar_magnitudes, read_spec_file
 from spaceKLIP.plotting import load_plt_style
-from spaceKLIP.widefield_utils import DAO,FITPSF,write_ds9_regions_from_sep_objects,stars_extractor,fetch_catalog_for_image_fov,inspect_region_for_best_prop,estimate_bkg_and_rms,find_saturated_sources,flag_saturated_sources
-# from spaceKLIP.widefield_utils import onepassfit,group_catalog_sources
-
+from spaceKLIP.widefield_utils import DAO,FITPSF,write_ds9_regions_from_sep_objects,stars_extractor,fetch_catalog_for_image_fov,estimate_bkg_and_rms,find_saturated_sources,flag_saturated_sources, plot_tile
 # pyklip imports
 import pyklip.fakes as fakes
 from pyklip import parallelized
@@ -5402,49 +5400,9 @@ class ImageTools():
                 # Save fits file.
                 tile_fitsfile = widefield_utils.write_obs(fitsfile, output_dir+'/combined', median_tile, erro, pxdq, pri_hdus_list, sci_hdus_list, is2d, new_fitsfile=combined_tile_fitsfile)
                 key_tile_fitsfile_list.append(tile_fitsfile)
-
-                load_plt_style(None)
-                # 1. Safely extract the data min and max bounds
-                tile_min = float(np.nanmin(median_tile))
-                tile_max = float(np.nanmax(median_tile))
-
-                # 2. FIX: Dynamically safeguard the normalization limits
-                # If the image is completely flat or invalid, provide a safe default window
-                if tile_max <= tile_min:
-                    vmin, vmax = -1.0, 1.0
-                else:
-                    vmin = tile_min
-                    # Try your preferred 20% scaling threshold
-                    vmax_trial = tile_max * 0.2
-
-                    # If the scaled vmax falls below or equal to vmin (due to negative values),
-                    # fall back to a safe upper bound (e.g., halfway between min and max)
-                    if vmax_trial <= vmin:
-                        vmax = vmin + (tile_max - vmin) * 0.5
-                    else:
-                        vmax = vmax_trial
-
-                # Double check to guarantee absolute safety before passing to Matplotlib
-                if vmin >= vmax:
-                    vmax = vmin + 1.0
-
-                fig, ax = plt.subplots(figsize=(5, 5))
-
-                # Pass explicit, fully verified parameters to the renderer
-                ax.imshow(median_tile, origin='lower', vmin=vmin, vmax=vmax, cmap='viridis')
-                ax.set_title(f"Tile for Group ID {group_i}")
-                ax.axvline(x=sci_hdr['STARCENX']-1, color='r', linestyle='--', label='Fitted Star 1')
-                ax.axhline(y=sci_hdr['STARCENY']-1, color='r', linestyle='--')
-                if is_binary:
-                    ax.axvline(x=sci_hdr['COMPCENX']-1, color='b', linestyle='--', label='Fitted Star 2')
-                    ax.axhline(y=sci_hdr['COMPCENY']-1, color='b', linestyle='--')
-                ax.legend()
-                plt.tight_layout()
-                plt.savefig(tile_fitsfile.replace('.fits', '.png'))
-                if showplot:
-                    plt.show()
-                plt.close('all')
-
+                cenxy = [sci_hdr['STARCENX']-1, sci_hdr['STARCENY']-1]
+                compxy = [sci_hdr['COMPCENX']-1, sci_hdr['COMPCENY']-1] if is_binary else None
+                plot_tile(median_tile, cenxy, compxy, text = f"Tile for Group ID {group_i}", vmin=0, tile_fitsfile=tile_fitsfile)
                 pass
 
         # I need to create a new database from scratch since I'm creating snapshots of stars from the original

@@ -44,6 +44,52 @@ import stpsf
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
 
+
+def plot_tile(median_tile, cenxy=None, bcenxy=None, text=None, showplot=False, tile_fitsfile=None,
+              figsize=(6, 5), normalize=0.2, vmin=None, vmax=None):
+    load_plt_style(None)
+    # 1. Safely extract the data min and max bounds
+    tile_min = float(np.nanmin(median_tile))
+    tile_max = float(np.nanmax(median_tile))
+
+    if vmin is None:
+        if isinstance(normalize, float) :
+            vmin = tile_min * normalize
+        else:
+            vmin = tile_min
+    if vmax is None:
+        if isinstance(normalize, float):
+            vmax = tile_max * normalize
+        else:
+            vmax = tile_max
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    # Pass explicit, fully verified parameters to the renderer
+    ax.imshow(median_tile, origin='lower', vmin=vmin, vmax=vmax, cmap='viridis')
+    if text is not None:
+        ax.set_title(text)
+    if cenxy is not None:
+        ax.axvline(x=cenxy[0], color='r', linestyle='--', label='Fitted Star 1')
+        ax.axhline(y=cenxy[1], color='r', linestyle='--')
+    if bcenxy is not None:
+        ax.axvline(x=bcenxy[0], color='b', linestyle='--', label='Fitted Star 2')
+        ax.axhline(y=bcenxy[1], color='b', linestyle='--')
+    if cenxy is not None or bcenxy is not None:
+        ax.legend()
+
+    # FIXED: Use GridSpec to reserve fixed space for colorbar
+    from matplotlib.gridspec import GridSpec
+    fig.subplots_adjust(right=0.85)  # Reserve 15% space on the right for colorbar
+    cax = fig.add_axes([0.855, 0.15, 0.03, 0.7])  # Fixed colorbar axes [left, bottom, width, height]
+    cbar = plt.colorbar(ax.images[0], cax=cax)
+    plt.tight_layout()
+    if isinstance(tile_fitsfile, str):
+        plt.savefig(tile_fitsfile.replace('.fits', '.png'))
+    if showplot:
+        plt.show()
+    plt.close('all')
+
 def group_catalog_sources(catalog, r=1, ideal_roundness=0.0, ideal_sharpness=0.5):
     """
     Groups catalog sources within an r distance and selects the best stellar representative.
@@ -3964,7 +4010,18 @@ class FITPSF:
         self.res1 = res1
         if self.peak1 is None or self.peak1 < 0:
             log.debug(f"Negative/None peak1={self.peak1:.2f} detected. Fit failed. Success: {self.success}")
-            self.success = False
+        if self.debug:
+            if isinstance(self.background, np.ndarray):
+                plot_tile(self.background, cenxy=[self.background.shape[0] // 2, self.background.shape[1] // 2], text='Background',
+                          showplot=True, figsize=(7, 5), normalize=None)
+            plot_tile(tile, cenxy=[tile.shape[0] // 2 + self.dx1, tile.shape[1] // 2 + self.dy1], text='Tile',
+                      showplot=True, figsize=(7, 5), normalize=0.1, vmin=0)
+            plot_tile(Bin_scaled[0],
+                      cenxy=[Bin_scaled[0].shape[0] // 2 + self.dx1, Bin_scaled[0].shape[1] // 2 + self.dy1],
+                      text='Scaled PSF', showplot=True, figsize=(7, 5), normalize=0.1, vmin=0)
+            plot_tile(self.residuals1,
+                      cenxy=[self.residuals1.shape[0] // 2 + self.dx1, self.residuals1.shape[1] // 2 + self.dy1],
+                      text='Residuals', showplot=True, figsize=(7, 5), normalize=0.1)
         pass
 
     def _two_source_model(self, tile, imaging_psf, mask, weights, dx1_seed, dy1_seed, dx2_seed, dy2_seed):
@@ -4032,6 +4089,20 @@ class FITPSF:
             log.debug(f"Negative/None peak2={self.peak2:.2f} detected. Fit failed. Success: {self.success}")
             self.success = False
             self.bintest =False
+        if self.debug:
+            plot_tile(tile,
+                      cenxy=[tile.shape[0] // 2 + self.dx1, tile.shape[1] // 2 + self.dy1],
+                      bcenxy=[tile.shape[0] // 2 + self.dx2, tile.shape[1] // 2 + self.dy2],
+                      text='Tile', showplot=True, figsize=(7, 5), normalize=0.1, vmin=0)
+            plot_tile(Bin_scaled[0],
+                      cenxy=[Bin_scaled[0].shape[0] // 2 + self.dx1, Bin_scaled[0].shape[1] // 2 + self.dy1],
+                        bcenxy=[Bin_scaled[1].shape[0] // 2 + self.dx2, Bin_scaled[1].shape[1] // 2 + self.dy2],
+                      text='Scaled PSF', showplot=True, figsize=(7, 5), normalize=0.1, vmin=0)
+            plot_tile(self.residuals2,
+                      cenxy=[self.residuals2.shape[0] // 2 + self.dx1, self.residuals2.shape[1] // 2 + self.dy1],
+                      bcenxy=[self.residuals2.shape[0] // 2 + self.dx2, self.residuals2.shape[1] // 2 + self.dy2],
+                      text='Residuals', showplot=True, figsize=(7, 5), normalize=0.1)
+            pass
 
     def _one_source_model_mcmc(self, data, psf, initial_guess, limits, nsteps=5000, nwalkers=30, oversample=4, verbose=False):
         """MCMC fit for single source model"""
