@@ -5090,12 +5090,14 @@ class ImageTools():
                 success_list = []
                 template_pri_header_list = []
                 template_sci_header_list = []
+                file_paths = []
 
                 for fitsfile in np.unique(group['fitsfile']):
                     data, erro, pxdq, head_pri, head_sci, is2d, align_shift, center_shift, align_mask, center_mask, maskoffs = ut.read_obs(fitsfile)
                     # Load your WCS from a FITS header
                     with fits.open(fitsfile) as hdu:
                         wcs = WCS(hdu[1].header, naxis=2)
+                    file_paths.append(fitsfile.split('/')[-1])
                     nanmaskfile = group[group['fitsfile']==fitsfile]['nanmaskfile'][0]
                     nanmask = ut.read_msk(nanmaskfile)
 
@@ -5220,7 +5222,7 @@ class ImageTools():
                         # Apply shift between guess coordinates and fitted coordinates to recenter the star at the center of the tile
                         datatile = stars_extractor(data_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         errotile = stars_extractor(erro[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
-                        pxdqtile = stars_extractor(pxdq[k], [x_extract, y_extract],method='fourier', pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
+                        pxdqtile = stars_extractor(pxdq[k], [x_extract, y_extract],method='nearest-neighbor', pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         datatile = np.array(datatile)
                         err_list.append(errotile)
                         dq_list.append(pxdqtile.astype(np.uint32))
@@ -5359,7 +5361,6 @@ class ImageTools():
                 sci_hdr['COMPMAG'] = round(np.nanmean([hdul['COMPMAG'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['COMPMAG'] is not None]), 2) if is_binary else None
                 sci_hdr['NSAT'] = round(np.nanmean([hdul['NSAT'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['NSAT'] is not None]), 2)
 
-                file_paths = [i.split('/')[-1] for i in catalog[catalog['group_id'] == group_i]['fitsfile']]
                 for index, hdul in enumerate(sci_hdus_list):
                     sci_hdr[f'FILE_{index}'] = file_paths[index]
                     sci_hdr[f'STARID_{index}'] = hdul['STARID']
@@ -5388,7 +5389,6 @@ class ImageTools():
                 sci_hdus_list.insert(0,sci_hdr)
                 tile_list=np.array([tile_list[i] for i in success_list])
                 err_list=np.array([err_list[i] for i in success_list])
-                # dq_list=np.array([dq_list[i] for i in success_list])
 
                 # TODO: Consider using a more robust method for combining tiles, instead of a simple median.
                 median_tile= np.nanmedian(tile_list, axis=0)
