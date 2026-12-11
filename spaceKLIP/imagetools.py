@@ -5127,6 +5127,21 @@ class ImageTools():
                     # interpolation/Fourier artifacts during shifting. The nanmask is
                     # preserved separately for downstream masking.
                     data_filled = data.copy()
+                    # Also fill NaNs in error array to prevent NaN propagation during interpolation
+                    erro_filled = erro.copy()
+                    # nan_mask = ~np.isfinite(erro_filled)
+                    nan_mask = (nanmask==1)
+                    if np.any(nan_mask):
+                        # Replace NaNs with a reasonable default (e.g., median of valid error values)
+                        valid_errors = erro_filled[np.isfinite(erro_filled)]
+                        if len(valid_errors) > 0:
+                            fill_value = np.median(valid_errors)
+                        else:
+                            fill_value = 1.0  # Fallback if all errors are NaN
+
+                        data_filled[:,nan_mask] = 0
+                        erro_filled[:,nan_mask] = fill_value
+                        log.info(f'--> Filled {np.sum(nan_mask)} NaN values in data/error array with {fill_value}')
 
                     for source in group[group['fitsfile']==fitsfile]:
                         k=0
@@ -5221,7 +5236,7 @@ class ImageTools():
 
                         # Apply shift between guess coordinates and fitted coordinates to recenter the star at the center of the tile
                         datatile = stars_extractor(data_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
-                        errotile = stars_extractor(erro[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
+                        errotile = stars_extractor(erro_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         pxdqtile = stars_extractor(pxdq[k], [x_extract, y_extract],method='nearest-neighbor', pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         datatile = np.array(datatile)
                         err_list.append(errotile)
@@ -5240,7 +5255,7 @@ class ImageTools():
                             datatile[nanmasktile.astype(np.bool)] = np.nan
 
                         if subtract_bkg:
-                            # TODO: fix background estimation.
+                            # TODO: fix background estimation. Maybe we could use a larget tiles, in particular for the bright stars?
                             struct_element = np.ones((3, 3), dtype=bool)
                             dilated_mask = binary_dilation(nanmasktile.astype(bool), structure=struct_element)
                             bkg, rms = estimate_bkg_and_rms(datatile, mask=dilated_mask,n=50)
