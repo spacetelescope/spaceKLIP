@@ -5150,7 +5150,7 @@ class ImageTools():
                             struct_element = np.ones((3, 3), dtype=bool)
                             dilated_mask = binary_dilation(sattile.astype(bool), structure=struct_element)
                             bkg, rms = estimate_bkg_and_rms(tile, mask=dilated_mask, n=50)
-                            sky = np.median(bkg)
+                            sky = np.nanmedian(bkg)
                         else:
                             sky = 0
                             bkg = 0
@@ -5241,12 +5241,11 @@ class ImageTools():
 
                         if subtract_bkg:
                             # TODO: fix background estimation.
-                            # struct_element = np.ones((3, 3), dtype=bool)
-                            # dilated_mask = binary_dilation(nanmasktile.astype(bool), structure=struct_element)
-                            # bkg, rms = estimate_bkg_and_rms(datatile, mask=dilated_mask)
-                            # log.info(f"--> Estimated median subtracted bkg: {np.median(bkg)}")
-                            # datatile-=bkg
-                            datatile-= np.nanmedian(datatile)
+                            struct_element = np.ones((3, 3), dtype=bool)
+                            dilated_mask = binary_dilation(nanmasktile.astype(bool), structure=struct_element)
+                            bkg, rms = estimate_bkg_and_rms(datatile, mask=dilated_mask,n=50)
+                            log.info(f"--> Estimated median subtracted bkg: {np.median(bkg)}")
+                            datatile-=bkg
                             datatile[datatile < 0] = 0
 
                         # Write FITS file and update header.
