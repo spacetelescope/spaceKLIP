@@ -1104,30 +1104,9 @@ def stars_extractor(data,
     """
 
     if method !='nearest-neighbor':
-        # 1. Determine the integer pixel center for the crop
         x_f, y_f = float(coords[0]), float(coords[1])
         x_i, y_i = int(round(x_f)), int(round(y_f))
 
-        # 2. Determine the sub-pixel shift
-        if shifts is None:
-            # # Calculate shift required to move the star from its float position
-            # # to the center of the integer-pixel crop.
-            # # Example: star at 100.2, crop at 100. Shift needed: 100 - 100.2 = -0.2
-            # dx = x_i - x_f
-            # dy = y_i - y_f
-            pass
-        else:
-            # dx = (x_i - x_f) + shifts[0]
-            # dy = (y_i - y_f) + shifts[1]
-            dx, dy = shifts[0], shifts[1]
-
-        # if no_shift:
-        #     is_zero_shift = True
-        # else:
-        #     # 3. Check if the shift is effectively zero
-        #     is_zero_shift = (abs(dx) < 1e-6) and (abs(dy) < 1e-6)
-
-        # if is_zero_shift:
         if shifts is None:
             # NO SHIFT: Perform a direct crop to avoid interpolation artifacts
             y_start, y_end = y_i - fov // 2, y_i + fov // 2 + 1
@@ -1144,6 +1123,7 @@ def stars_extractor(data,
         else:
             # SHIFT REQUIRED: Pad, shift, and then crop
             # Extract a slightly larger tile to accommodate padding for shifting
+            dx, dy = shifts[0], shifts[1]
             total_pad = fov // 2 + pad_amount
             y_low, y_high = y_i - total_pad, y_i + total_pad + 1
             x_low, x_high = x_i - total_pad, x_i + total_pad + 1
@@ -1170,10 +1150,10 @@ def stars_extractor(data,
         dx = (x_i - coords[0])
         dy = (y_i - coords[1])
 
-        # ADD THIS: Include shifts if provided
+        # Include shifts if provided (shifts move the extraction center, so apply with opposite sign)
         if shifts is not None:
-            dx += shifts[0]
-            dy += shifts[1]
+            dx -= shifts[0]
+            dy -= shifts[1]
 
         # Calculate coordinates with shift applied
         y_indices = np.arange(fov) - fov // 2 - dy
@@ -1182,11 +1162,13 @@ def stars_extractor(data,
         xx, yy = np.meshgrid(x_indices + x_i, y_indices + y_i)
 
         # Use nearest-neighbor interpolation (order=0) to preserve discrete values
+        # cval=1 (bad pixel) is conservative: if data is out-of-bounds during shift,
+        # treat it as bad rather than risk missing contamination from edge pixels
         tile = map_coordinates(
             data,
             [yy, xx],
             order=0,  # Nearest-neighbor interpolation
-            cval=1,  # Fill value (1 = bad pixel)
+            cval=1,  # Fill value (1 = bad pixel, conservative default)
             prefilter=False
         ).astype(np.float32)
 
@@ -1220,7 +1202,7 @@ def stars_extractor(data,
 
         # Pass explicit, fully verified parameters to the renderer
         im=ax.imshow(tile, origin='lower', vmin=vmin, vmax=vmax, cmap='viridis')
-        plt.colorbar(im, ax=ax)
+        plt.colorbar(im, ax=ax,fontsize=8)
         ax.axvline(x=tile.shape[1] // 2, color='r', linestyle='--', label='Fitted Star 1')
         ax.axhline(y=tile.shape[0] // 2, color='r', linestyle='--')
         ax.legend()
