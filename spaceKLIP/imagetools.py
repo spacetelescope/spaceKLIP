@@ -5194,6 +5194,7 @@ class ImageTools():
                         # TODO: Check that the fit is not bias from the presence of bright background.
                         fit_psf.fitpsf(tile.copy(),~sattile.astype(bool).copy(), psfs.copy(), dx2_guess=dx2_guess, dy2_guess=dy2_guess)
                         nsat = np.sum(sattile)
+                        rsat = 0
                         success = fit_psf.success
                         bintest = fit_psf.bintest
                         shifts1 = np.array([-fit_psf.dx1, -fit_psf.dy1])
@@ -5253,6 +5254,10 @@ class ImageTools():
                         if nanmask is not None:
                             nanmasktile = stars_extractor(nanmask, [x_extract, y_extract], pad_amount = shiftpad, shifts = shifts1 ,fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels,method='nearest-neighbor',showplot=showplot)
                             datatile[nanmasktile.astype(np.bool)] = np.nan
+                            coords = np.argwhere(nanmask == 1)
+                            center = coords.mean(axis=0)  # (row, col)
+                            coords = np.argwhere(nanmasktile == 1)
+                            rsat = np.max(np.linalg.norm(coords - center, axis=1))
 
                         if subtract_bkg:
                             # TODO: fix background estimation. Maybe we could use a larget tiles, in particular for the bright stars?
@@ -5282,6 +5287,7 @@ class ImageTools():
                         head_sci['ROUND'] = round(roundness, 2) if (roundness is not None and not isinstance(roundness,np.ma.MaskedArray)) else None
                         head_sci['SHARP'] = round(sharpness, 2) if (sharpness is not None and not isinstance(sharpness,np.ma.MaskedArray)) else None
                         head_sci['NSAT'] = round(nsat, 2) if (nsat is not None and not isinstance(nsat,np.ma.MaskedArray)) else None
+                        head_sci['RSAT'] = round(rsat, 2) if (rsat is not None and not isinstance(rsat,np.ma.MaskedArray)) else None
                         head_sci['BINTEST'] = bintest
                         head_sci['SUCCESS'] = success
                         head_sci['CND'] = round(source['closest_neighbor_distance'] ,2) if not np.isnan(source['closest_neighbor_distance']) else -1
@@ -5374,6 +5380,7 @@ class ImageTools():
                 sci_hdr['COMPFLUX'] = np.nanmean(comp_f_list) if is_binary else None
                 sci_hdr['COMPMAG'] = round(np.nanmean([hdul['COMPMAG'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['COMPMAG'] is not None]), 2) if is_binary else None
                 sci_hdr['NSAT'] = round(np.nanmean([hdul['NSAT'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['NSAT'] is not None]), 2)
+                sci_hdr['RSAT'] = round(np.nanmean([hdul['RSAT'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['RSAT'] is not None]), 2)
 
                 for index, hdul in enumerate(sci_hdus_list):
                     sci_hdr[f'FILE_{index}'] = file_paths[index]
@@ -5391,6 +5398,7 @@ class ImageTools():
                     sci_hdr[f'COMPMAG_{index}'] = hdul['COMPMAG']
                     sci_hdr[f'METHOD_{index}'] = hdul['METHOD']
                     sci_hdr[f'NSAT_{index}'] = hdul['NSAT']
+                    sci_hdr[f'RSAT_{index}'] = hdul['RSAT']
                     sci_hdr[f'CND_{index}'] = hdul['CND']
                     sci_hdr[f'OTYPE_{index}'] = hdul['OTYPE']
                     sci_hdr[f'BINTEST_{index}'] = hdul['BINTEST']
