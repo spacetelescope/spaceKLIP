@@ -3954,8 +3954,9 @@ class FITPSF:
         guess_1 = [dx1_seed, dy1_seed]
 
         def chisq_1(params):
-            shifted_psf = ut.imshift(imaging_psf, [self.oversample * params[0], self.oversample * params[1]], method='fourier', nan_reflected=False, pad_amount=0)
+            shifted_psf = ut.imshift(imaging_psf, [self.oversample * params[0], self.oversample * params[1]], method='spline', nan_reflected=False, pad_amount=0)
             psfs = frebin(shifted_psf, scale=1 / self.oversample)
+            psfs[~mask] = np.nan
             Bin_scaled, Bcoeffs = self._project_A_onto_B(tile, psfs[np.newaxis], mask=mask, sig=weights, return_dot=False)
 
             residuals = (tile - Bin_scaled[0])  # / err_map
@@ -3973,17 +3974,12 @@ class FITPSF:
         self.success = res1.success
         dx1, dy1 = res1.x
 
-        shifted_psf = ut.imshift(imaging_psf, [self.oversample * dx1, self.oversample * dy1], method='fourier', nan_reflected=False, pad_amount=0)
+        shifted_psf = ut.imshift(imaging_psf, [self.oversample * dx1, self.oversample * dy1], method='spline', nan_reflected=False, pad_amount=0)
         psfs = frebin(shifted_psf, scale=1 / self.oversample)
+        psfs[~mask] = np.nan
         Bin_scaled, Bcoeffs = self._project_A_onto_B(tile, psfs[np.newaxis], mask=mask, sig=weights, return_dot=False)
         p1=Bcoeffs[0]
         self.residuals1 = (tile - Bin_scaled[0])
-        if self.debug:
-            plt.figure()
-            plt.imshow(self.residuals1, origin='lower')
-            plt.colorbar()
-            plt.show()
-
         log.debug(f"  Final res1.x: dx1={dx1:.4f}, dy1={dy1:.4f}. p1: {p1:.2f}")
         log.debug(f"  Chisq at final res1.x: {chisq_1(res1.x):.4e}. Success: {self.success}")
         self.dx1 = dx1
@@ -3991,6 +3987,7 @@ class FITPSF:
         self.peak1 = p1
         self.res1 = res1
         if self.peak1 is None or self.peak1 < 0:
+            self.success = False
             log.debug(f"Negative/None peak1={self.peak1:.2f} detected. Fit failed. Success: {self.success}")
         if self.debug:
             if isinstance(self.background, np.ndarray):
@@ -4043,7 +4040,8 @@ class FITPSF:
         psfs1 = frebin(shifted_psf1, scale=1 / self.oversample)
         psfs2 = frebin(shifted_psf2, scale=1 / self.oversample)
         psfs_list = np.array([psfs1,psfs2])
-        _, Bcoeffs = self._project_A_onto_B(tile, psfs_list, mask=mask, sig=weights, return_dot=False)
+        Bin_scaled, Bcoeffs = self._project_A_onto_B(tile, psfs_list, mask=mask, sig=weights, return_dot=False)
+        self.residuals2 = (tile - Bin_scaled[0])
 
         log.debug(f"[JOINT PSF MODELS (4 PARAMETERS)]")
         log.debug(f"  dx1_seed={dx1_seed:.4f}, dy1_seed={dy1_seed:.4f}")
@@ -4124,23 +4122,21 @@ class FITPSF:
 
         tile -= self.background
         tile[tile<0]=0
+        tile[~mask]=np.nan
 
         if dx2_guess is not None and dy2_guess is not None:
             self.bintest =True
             self._two_source_model(tile, imaging_psf, mask, np.ones(tile.shape), 0, 0, dx2_guess, dy2_guess)
-            if self.debug:
-                self._plot_final_fit(tile)
         else:
             self.bintest = False
             self._one_source_model(tile, imaging_psf, mask, np.ones(tile.shape), 0, 0)
-            if self.debug:
-                self._plot_final_fit(tile)
-            if self.do_mcmc:
-                initial_guess = [self.dx1, self.dy1, self.peak1]
-                limits = [[-1, 1], [-1, 1], [self.peak1*1e-1, self.peak1*1e1]]
-                self._one_source_model_mcmc(tile, imaging_psf, initial_guess, limits, oversample=self.oversample,
-                                            nsteps=self.nsteps, nwalkers=self.nwalkers, verbose=self.debug)
-                if self.debug:
-                    self._plot_final_fit(tile)
+
+            # if self.do_mcmc:
+            #     initial_guess = [self.dx1, self.dy1, self.peak1]
+            #     limits = [[-1, 1], [-1, 1], [self.peak1*1e-1, self.peak1*1e1]]
+            #     self._one_source_model_mcmc(tile, imaging_psf, initial_guess, limits, oversample=self.oversample,
+            #                                 nsteps=self.nsteps, nwalkers=self.nwalkers, verbose=self.debug)
+            #     if self.debug:
+            #         self._plot_final_fit(tile)
         pass
 
