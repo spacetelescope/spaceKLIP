@@ -5235,7 +5235,9 @@ class ImageTools():
                         all_cat_offsets.append([catalog_offset_x, catalog_offset_y])
 
                         # Apply shift between guess coordinates and fitted coordinates to recenter the star at the center of the tile
-                        datatile = stars_extractor(data_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
+                        datatile = stars_extractor(data_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot, bad_pixel_mask=sat_combined[k])
+                        nanmasktile = np.zeros(datatile.shape)
+                        nanmasktile[np.isnan(datatile)] = 1
                         errotile = stars_extractor(erro_filled[k], [x_extract, y_extract],method=method, pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         pxdqtile = stars_extractor(pxdq[k], [x_extract, y_extract],method='nearest-neighbor', pad_amount = shiftpad, shifts = shifts1, fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels, showplot=showplot)
                         datatile = np.array(datatile)
@@ -5250,16 +5252,13 @@ class ImageTools():
                         else:
                             fitted_x2_pos, fitted_y2_pos = None, None
 
-                        if nanmask is not None:
-                            nanmasktile = stars_extractor(nanmask, [x_extract, y_extract], pad_amount = shiftpad, shifts = shifts1 ,fov=fov_pixels + 1 if (fov_pixels) % 2 == 0 else fov_pixels,method='nearest-neighbor',showplot=showplot)
-                            datatile[nanmasktile.astype(np.bool)] = np.nan
-                            coords = np.argwhere(nanmask == 1)
-                            center = coords.mean(axis=0)  # (row, col)
-                            coords = np.argwhere(nanmasktile == 1)
-                            if len(coords) > 0:
-                                rsat = np.max(np.linalg.norm(coords - center, axis=1))
-                            else:
-                                rsat = 0
+                        coords = np.argwhere(nanmasktile == 1)
+                        center = coords.mean(axis=0)  # (row, col)
+                        coords = np.argwhere(nanmasktile == 1)
+                        if len(coords) > 0:
+                            rsat = np.max(np.linalg.norm(coords - center, axis=1))
+                        else:
+                            rsat = 0
 
                         if subtract_bkg:
                             # TODO: fix background estimation. Maybe we could use a larget tiles, in particular for the bright stars?
