@@ -5090,14 +5090,13 @@ class ImageTools():
                 success_list = []
                 template_pri_header_list = []
                 template_sci_header_list = []
-                file_paths = []
 
                 for fitsfile in np.unique(group['fitsfile']):
                     data, erro, pxdq, head_pri, head_sci, is2d, align_shift, center_shift, align_mask, center_mask, maskoffs = ut.read_obs(fitsfile)
                     # Load your WCS from a FITS header
                     with fits.open(fitsfile) as hdu:
                         wcs = WCS(hdu[1].header, naxis=2)
-                    file_paths.append(fitsfile.split('/')[-1])
+                    filename = fitsfile.split('/')[-1]
                     nanmaskfile = group[group['fitsfile']==fitsfile]['nanmaskfile'][0]
                     nanmask = ut.read_msk(nanmaskfile)
 
@@ -5272,6 +5271,7 @@ class ImageTools():
                             datatile[datatile < 0] = 0
 
                         # Write FITS file and update header.
+                        head_sci['FITSFILE'] = filename
                         head_sci['CRPIX1'] -= (starframex - tile_center)
                         head_sci['CRPIX2'] -= (starframey - tile_center)
                         head_sci['STARID'] = int(star_id) if (star_id is not None and not isinstance(star_id,np.ma.MaskedArray)) else None
@@ -5328,6 +5328,7 @@ class ImageTools():
                 sci_hdr = template_sci_header_list[success_list[0]].copy()
                 target_ra = np.median(star_array[:, 0])
                 target_dec = np.median(star_array[:, 1])
+                sci_hdr.pop('FITSFILE')
                 sci_hdr.pop('STARFRMX')
                 sci_hdr.pop('STARFRMY')
                 sci_hdr.pop('METHOD')
@@ -5386,7 +5387,7 @@ class ImageTools():
                 sci_hdr['RSAT'] = round(np.nanmean([hdul['RSAT'] for hdul in [sci_hdus_list[i] for i in success_list] if hdul['RSAT'] is not None]), 2)
 
                 for index, hdul in enumerate(sci_hdus_list):
-                    sci_hdr[f'FILE_{index}'] = file_paths[index]
+                    sci_hdr[f'FITSFILE_{index}'] =  hdul['FITSFILE'] #file_paths[index]
                     sci_hdr[f'STARID_{index}'] = hdul['STARID']
                     sci_hdr[f'STARFRMX_{index}'] = hdul['STARFRMX']
                     sci_hdr[f'STARFRMY_{index}'] = hdul['STARFRMY']
