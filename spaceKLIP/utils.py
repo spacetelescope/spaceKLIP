@@ -522,9 +522,10 @@ def imshift(image,
             nan_reflected=True,
             crop_after_pad=False,
             method='fourier',
+            bad_pixel_mask=None,
             kwargs={}):
     """
-    Shift an image.
+    Shift an image, optionally accounting for bad-pixel masks.
 
     Parameters
     ----------
@@ -541,18 +542,20 @@ def imshift(image,
         If True, the pixels that are reflected in the padding will be set to NaN after shifting.
     crop_after_pad : bool, optional
         Crop the image after padding it? The default is False.
-    cval : float, optional
-        Fill value for the padded pixels. The default is 0.
     method : 'fourier' or 'spline' (not recommended), optional
         Method for shifting the frames. The default is 'fourier'.
+    bad_pixel_mask : 2D-array, optional
+        Boolean mask where True = bad pixel, False = good pixel.
+        If provided, regions influenced by bad pixels will be set to NaN after shifting.
+        The mask is shifted identically to the image. The default is None.
     kwargs : dict, optional
-        Keyword arguments for the scipy.ndimage.shift routine. The default
-        is {}.
+        Keyword arguments for the scipy.ndimage.shift routine. The default is {}.
 
     Returns
     -------
     imsft : 2D-array
-        The shifted image.
+        The shifted image. Regions influenced by bad pixels (or reflected padding)
+        are marked as NaN.
     """
 
     if pad:
@@ -567,16 +570,33 @@ def imshift(image,
         else:
             raise UserWarning('Image shift method "' + method + '" is not known')
 
+        # Track all regions to mask (reflection + bad pixels)
+        combined_mask = np.zeros_like(imsft, dtype=bool)
+
         if nan_reflected:
             # Create a mask to keep track of which pixels are reflected
-            mask = np.pad(np.zeros_like(image, dtype=int), pad_amount, mode="constant", constant_values=1)
+            reflect_mask = np.pad(np.zeros_like(image, dtype=int), pad_amount, mode="constant", constant_values=1)
 
             # Shift mask and assume pixels influenced by reflected pixels are != 0
-            masksft = spline_shift(mask, shift[::-1], order=1, cval=1)
-            masksft = np.array([[1 if x!=0 else 0 for x in y] for y in masksft])
+            reflect_masksft = spline_shift(reflect_mask, shift[::-1], order=1, cval=1)
+            reflect_masksft = np.array([[1 if x!=0 else 0 for x in y] for y in reflect_masksft])
+            
+            combined_mask |= reflect_masksft.astype(bool)
 
-            # Replace reflected pixels with NaNs
-            imsft = np.ma.masked_array(imsft, mask=masksft).filled(np.nan)
+        # Handle bad-pixel mask if provided
+        if bad_pixel_mask is not None:
+            # Pad the bad-pixel mask with zeros (assume padding region is good)
+            bad_masksft = np.pad(bad_pixel_mask.astype(float), pad_amount, mode="constant", constant_values=0)
+            
+            # Shift the bad-pixel mask using spline interpolation
+            # This marks regions influenced by bad pixels
+            bad_masksft = spline_shift(bad_masksft, shift[::-1], order=1, cval=0)
+            
+            # Any pixel with significant bad-pixel influence (>0) is marked as bad
+            combined_mask |= (bad_masksft > 0)
+
+        # Replace masked pixels with NaNs
+        imsft = np.ma.masked_array(imsft, mask=combined_mask).filled(np.nan)
 
         if crop_after_pad:
             # Crop the image to the original size
@@ -584,12 +604,20 @@ def imshift(image,
 
         return imsft
     else:
+        # No padding case: still apply bad-pixel mask if provided
         if method == 'fourier':
-            return np.fft.ifftn(fourier_shift(np.fft.fftn(image), shift[::-1])).real
+            imsft = np.fft.ifftn(fourier_shift(np.fft.fftn(image), shift[::-1])).real
         elif method == 'spline':
-            return spline_shift(image, shift[::-1], **kwargs)
+            imsft = spline_shift(image, shift[::-1], **kwargs)
         else:
             raise UserWarning('Image shift method "' + method + '" is not known')
+        
+        # Mark regions influenced by bad pixels even without padding
+        if bad_pixel_mask is not None:
+            bad_masksft = spline_shift(bad_pixel_mask.astype(float), shift[::-1], order=1, cval=0)
+            imsft = np.ma.masked_array(imsft, mask=(bad_masksft > 0)).filled(np.nan)
+        
+        return imsft
 
 def estimate_padding_for_shift(align_shift, center_shift):
 

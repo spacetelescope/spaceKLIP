@@ -1092,15 +1092,43 @@ def stars_extractor(data,
                     pad_amount=0,
                     shifts=None,
                     method='fourier',
+                    bad_pixel_mask=None,
                     showplot=False,
                     kwargs={}
                     ):
     """
     Extract a sub-image (tile) centered on specific coordinates, optionally applying a sub-pixel shift.
-    Use nearest-neighbor for nanmask!
+
     If no shifts are provided, it automatically calculates the sub-pixel shift required to
     bring the floating-point 'coords' to the exact center of the tile.
     If the shift is zero, it avoids interpolation to prevent artifacts.
+    
+    Parameters
+    ----------
+    data : 2D-array
+        Input image data.
+    coords : tuple
+        (x, y) coordinates of the star center.
+    fov : int, optional
+        Field of view size (pixels). Default is 101.
+    pad_amount : int, optional
+        Extra padding for shifting. Default is 0.
+    shifts : array-like, optional
+        Sub-pixel shifts [dx, dy]. If None, shifts are calculated automatically.
+    method : str, optional
+        Interpolation method: 'fourier', 'spline', or 'nearest-neighbor'. Default is 'fourier'.
+    bad_pixel_mask : 2D-array, optional
+        Boolean mask where True = bad pixel. If provided, regions influenced by bad pixels
+        will be marked as NaN in the output. Default is None.
+    showplot : bool, optional
+        Display the extracted tile. Default is False.
+    kwargs : dict, optional
+        Additional keyword arguments for interpolation. Default is {}.
+    
+    Returns
+    -------
+    tile : 2D-array
+        Extracted and optionally shifted tile. Bad-pixel regions marked as NaN.
     """
 
     if method !='nearest-neighbor':
@@ -1134,11 +1162,21 @@ def stars_extractor(data,
             preshifttile = np.pad(preshifttile,
                                   ((max(0, -y_low), max(0, y_high - data.shape[0])),
                                    (max(0, -x_low), max(0, x_high - data.shape[1]))), mode='constant', constant_values=0)
-                                  # mode='reflect')
+
+            if bad_pixel_mask is not None:
+                pre_shifted_bad_pixel_mask = bad_pixel_mask[max(0, y_low):y_high, max(0, x_low):x_high]
+
+                # Apply padding if crop was near the detector edge
+                pre_shifted_bad_pixel_mask = np.pad(pre_shifted_bad_pixel_mask,
+                                      ((max(0, -y_low), max(0, y_high - bad_pixel_mask.shape[0])),
+                                       (max(0, -x_low), max(0, x_high - bad_pixel_mask.shape[1]))), mode='constant', constant_values=1)
+            else:
+                pre_shifted_bad_pixel_mask = None
 
             # Apply the sub-pixel shift using spaceKLIP utility
             # Note: ut.imshift takes [dx, dy]
-            shifteddata = ut.imshift(preshifttile, [dx, dy], pad_amount=0, method=method, kwargs=kwargs, nan_reflected=False)
+            shifteddata = ut.imshift(preshifttile, [dx, dy], pad=False, method=method,
+                                     bad_pixel_mask=pre_shifted_bad_pixel_mask, kwargs=kwargs, nan_reflected=False)
 
             # Crop the shifted tile back to the desired FOV
             # The star is now centered in shifteddata
