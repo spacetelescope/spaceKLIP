@@ -161,31 +161,7 @@ def run_obs(database,
                                highpass=kwargs_temp['highpass'],
                                center_include_offset=False,
                                center_keywords=['STARCENX','STARCENY'])
-            from pipeline_NIRCAM_widefield import mask_core
-            import matplotlib.pyplot as plt
-            from spaceKLIP import utils as ut
-            center = [37, 37]
-            psf_names = database.obs[key]['FITSFILE'].tolist()
-            psf_list = []
-            for fitsfile in psf_names:
-                data, erro, pxdq, head_pri, head_sci, is2d, align_shift, center_shift, align_mask, center_mask, maskoffs = ut.read_obs(
-                    fitsfile)
-                data[np.isnan(data)] = 0
-                if data.ndim == 3:
-                    data = data[0]
-                data = mask_core(data, radius_core=5, showplots=False)
 
-                psf_list.append(data)
-                plt.figure()
-                plt.imshow(data, origin='lower', cmap='viridis')
-                plt.colorbar()
-                plt.show()
-                pass
-            psf_list = np.array(psf_list)
-            from pyklip.instruments.Instrument import GenericData
-            dataset = GenericData(psf_list[:1], [center], filenames=psf_names[:1])
-            dataset.psflib = rdi.PSFLibrary(np.array(psf_list), center, psf_names, compute_correlation=True)
-            dataset.psflib.prepare_library(dataset)
             if kwargs['IWA'] != 'auto':
                 dataset.IWA = kwargs['IWA']
             kwargs_temp['dataset'] = dataset
