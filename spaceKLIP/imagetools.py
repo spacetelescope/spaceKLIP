@@ -1349,46 +1349,55 @@ class ImageTools():
                 else:
                     nanmaskfile = self.database.obs[key]['NANMASKFILE'][j]
                     nanmask = ut.read_msk(nanmaskfile)
+                    
+                # Get NON_SCIENCE mask from original DQ array.
                 pxmask_nonsci = ut.get_dqmask(pxdq, 'NON_SCIENCE', return_bool=True)
 
                 # Make copy of DQ array filled with zeros, i.e. all good pixels or copy original.
                 pxdq_temp = np.zeros_like(pxdq) if set_dq_zero else pxdq.copy()
                 
-                # NON SCIENCE and DO_NOT_USE pixels.
-                pxmask_nonsci = ut.get_dqmask(pxdq_temp, 'NON_SCIENCE', return_bool=True)
+                # DO_NOT_USE pixels.
                 pxmask_donotuse = ut.get_dqmask(pxdq_temp, 'DO_NOT_USE', return_bool=True)
 
                 # Skip file types that are not in the list of types.
+                new_dq = pxdq.copy()
                 if self.database.obs[key]['TYPE'][j] in types:
 
                     # Call bad pixel identification routines.
                     method_split = method.split('+')
                     if method_split[0] != 'dqarr' and not set_dq_zero:
-                        # If the first methond is not dqarr and you are not using a boolean mask for pxdq_temp,
+                        # If the first method is not dqarr and you are not using a boolean mask for pxdq_temp,
                         # convert pxdq_temp to a boolean mask or some of the next steps won't work.
                         # This is just a place holder. We need to think about how this mask will look like.
-                        pxdq_temp = (pxdq_temp > 0)
+                        pxdq_temp = pxmask_donotuse.copy()
                         
                     for k in range(len(method_split)):
                         head, tail = os.path.split(fitsfile)
                         if method_split[k] == 'dqarr':
                             log.info('  --> Method ' + method_split[k] + ': ' + tail)
-                            
+
+                            flag_neighbors = dqarr_kwargs.get("flag_neighbors", False)
+                            # set_dq_zero disables the neighbor search.
+                            if set_dq_zero:
+                                flag_neighbors = False
+
                             total_added = 0
 
                             # Loop through each integration.
                             for i in range(data.shape[0]):
                             
                                 temp_nonsci = pxmask_nonsci[i].copy()
-                                temp_donotuse = np.isnan(data[i])
+                                temp_donotuse = pxmask_donotuse[i].copy()
+                                temp_donotuse |= np.isnan(data[i])
+                                temp_donotuse &= ~pxmask_nonsci[i]
 
-                                if dqarr_kwargs.get('flag_neighbors', False):
+                                if flag_neighbors:
                                     added_count = 0  # Track flagged neighbors.
                                     
                                     # Loop through DO_NOT_USE pixels.
                                     ys, xs = np.where(temp_donotuse)
                                     for y, x in zip(ys, xs):
-                                        
+
                                         # Collect diagonal pixels.
                                         diag_vals = []
                                         for dy, dx in [(-1, -1), (-1, 1), (1, -1), (1, 1)]:
@@ -1398,7 +1407,7 @@ class ImageTools():
                                                 val = data[i, ny, nx]
                                                 if not np.isnan(val):# and val > 0:
                                                     diag_vals.append(val)
-                                                                    
+
                                         if len(diag_vals) == 0:
                                             continue  # Skip if no valid diagonal neighbors.
 
@@ -1427,7 +1436,7 @@ class ImageTools():
                                     # Combine original DO_NOT_USE with newly flagged neighbors.
                                     #log.info(f"    Integration {i + 1}: neighbors flagged = {added_count}")
                                     total_added += added_count
-                                pxdq[i] = (np.isnan(data[i]) | temp_donotuse) & (~temp_nonsci)
+                                pxdq_temp[i] |= temp_donotuse
 
                             if dqarr_kwargs.get('flag_neighbors', False):
                                 log.info(f"  --> Total neighbor pixels flagged: {total_added}")
@@ -1453,12 +1462,12 @@ class ImageTools():
                         else:
                             log.info('  --> Unknown method ' + method_split[k] + ': skipped')
 
-                if set_dq_zero:
-                    # The new DQ will just be the pxdq_temp we've been modifying
-                    new_dq = pxdq_temp.astype(np.uint32)
-                else:
-                    # The new DQ will be the original pxdq with added the flagged pixels from the pxdq_temp we've been modifying as do_not_use
-                    new_dq = np.bitwise_or(pxdq.copy(), pxdq_temp).astype(np.uint32)
+                    if set_dq_zero:
+                        # The new DQ will just be the pxdq_temp we've been modifying
+                        new_dq = pxdq_temp.astype(np.uint32)
+                    else:
+                        # The new DQ will be the original pxdq with added the flagged pixels from the pxdq_temp we've been modifying as do_not_use
+                        new_dq = np.bitwise_or(pxdq.copy(), pxdq_temp).astype(np.uint32)
 
                 # Write FITS file and PSF mask.
                 fitsfile = ut.write_obs(fitsfile, output_dir, data, erro, new_dq, head_pri, head_sci, is2d,
@@ -2560,7 +2569,10 @@ class ImageTools():
         data[ww_not_all_bad] = np.array([np.nanmedian(data, axis=0)] * data.shape[0])[ww_not_all_bad]
         erro[ww_not_all_bad] = np.nan
         erro[ww_not_all_bad] = np.array([np.nanmedian(erro, axis=0)] * erro.shape[0])[ww_not_all_bad]
-        pxdq[ww_not_all_bad] = 0
+        
+        # Only change the DQ flag if the pixel had been successfuly replaced.
+        successful_replacements = ww_not_all_bad & np.isfinite(data) & np.isfinite(erro)
+        pxdq[successful_replacements] = 0
 
         pass
 
@@ -2655,7 +2667,11 @@ class ImageTools():
             erro_arr = erro_arr[:, pad_bottom:top, pad_left:right]
             erro_med = np.nanmedian(erro_arr, axis=0)
             erro[i][ww[i]] = erro_med[ww[i]]
-            pxdq[i][ww[i]] = 0
+
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
+
         log.info('  --> Method localmed: fixing %.0f bad pixel(s) -- %.2f%%' % (np.sum(ww), 100. * np.sum(ww) / np.prod(ww.shape)))
         pass
 
@@ -2709,7 +2725,10 @@ class ImageTools():
         for i in range(ww.shape[0]):
             data[i][ww[i]] = median_filter(data_temp[i], **medfilt_kwargs)[ww[i]]
             erro[i][ww[i]] = median_filter(erro_temp[i], **medfilt_kwargs)[ww[i]]
-            pxdq[i][ww[i]] = 0
+
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
 
         pass
 
@@ -2826,15 +2845,20 @@ class ImageTools():
                 #print(f"Number of training set pixels: {np.count_nonzero(TS)}")
             else:
                 # Remaining integrations: interpolate using parameters from first
-                fixed_img[i] = astrofix.Interpolate(para[0], para[1], integration, BP="asnan")
-                fixed_erro[i] = astrofix.Interpolate(erro_para[0], erro_para[1], erro_temp[i], BP="asnan")
+                fixed_img[i] = astrofix.Interpolate(para[0], para[1], integration, BP="asnan",
+                                                    sig_data=astrofix_kwargs['sig_data'],
+                                                    width=astrofix_kwargs['width'])
+                fixed_erro[i] = astrofix.Interpolate(erro_para[0], erro_para[1], erro_temp[i], BP="asnan",
+                                                     sig_data=astrofix_kwargs['sig_data'],
+                                                     width=astrofix_kwargs['width'])
 
             # Update the original data using bad pixel mask.
             data[i][ww[i]] = fixed_img[i][ww[i]]
             erro[i][ww[i]] = fixed_erro[i][ww[i]]
 
-            # Update DQ flag to good
-            pxdq[i][ww[i]] = 0
+            # Only change the DQ flag if the pixel had been successfuly replaced.
+            successful_replacements = ww[i] & np.isfinite(data[i]) & np.isfinite(erro[i])
+            pxdq[i][successful_replacements] = 0
         
         if plot:
             from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -2955,12 +2979,13 @@ class ImageTools():
                         ebox = erro_temp[i][y_min:y_max, x_min:x_max]
 
                         # Extract coordinates and values from the box
+                        # np.where returns (row, col), so the offsets are (y_min, x_min)
                         box_coords = np.array(np.where(~np.isnan(box))).T \
-                            + np.array([[x_min, y_min]])
+                            + np.array([[y_min, x_min]])
                         box_values = box[~np.isnan(box)]
 
                         ebox_coords = np.array(np.where(~np.isnan(ebox))).T \
-                            + np.array([[x_min, y_min]])
+                            + np.array([[y_min, x_min]])
                         ebox_values = ebox[~np.isnan(ebox)]
 
                         # Perform interpolation if there are valid values in the box
@@ -2968,10 +2993,10 @@ class ImageTools():
                            and len(ebox_values) > interp2d_kwargs['size']:
                             # Extract x and y coordinates of valid values, same coords for
                             # data and err
-                            x_coords = box_coords[:, 0]
-                            y_coords = box_coords[:, 1]
-                            ex_coords = ebox_coords[:, 0]
-                            ey_coords = ebox_coords[:, 1]
+                            x_coords = box_coords[:, 1]
+                            y_coords = box_coords[:, 0]
+                            ex_coords = ebox_coords[:, 1]
+                            ey_coords = ebox_coords[:, 0]
 
                             # Perform interpolation of data
                             data_interp = griddata((x_coords, y_coords),
@@ -2993,9 +3018,9 @@ class ImageTools():
                             # Replace error pixel
                             erro[i][ri, ci] = err_interp
 
-                            # Set DQ to good
-                            pxdq[i][ri, ci] = 0
-
+                            # Only change the DQ flag if the pixel had been successfuly replaced.
+                            if np.isfinite(data[i][ri, ci]) and np.isfinite(erro[i][ri, ci]):
+                                pxdq[i][ri, ci] = 0
 
         pass
 
