@@ -210,7 +210,11 @@ def query_coron_datasets(inst,
     cols_to_keep = ['visit_id', 'filter', 'coronmsk', 'targname', 'obslabel',
                     'duration', 'numdthpt', 'program', 'title', 'pi_name']
 
-    summarytable = astropy.table.Table([responsetable.columns[cname].filled() for cname in cols_to_keep],
+    summary_columns = []
+    for cname in cols_to_keep:
+        column = responsetable.columns[cname]
+        summary_columns.append(column.filled() if hasattr(column, 'filled') else column)
+    summarytable = astropy.table.Table(summary_columns,
                                        masked=False,
                                        copy=True)
 
